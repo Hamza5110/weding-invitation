@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#071a12" />
+  <title>Wedding Invitation Studio · Create &amp; Share</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./create.css" />
+</head>
+<body>
+  <header class="studio-header">
+    <div class="studio-header-inner">
+      <div class="studio-brand">
+        <div class="studio-badge" id="preview-monogram">R &amp; H</div>
+        <div>
+          <p class="studio-eyebrow">No-Code Invitation Studio</p>
+          <h1>Create Your Wedding Card</h1>
+        </div>
+      </div>
+      <div class="studio-header-actions">
+        <a href="./index.html" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">View Default Card ↗</a>
+        <button type="button" id="reset-btn" class="btn btn-ghost-danger">Reset Form</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="studio-layout">
+    <!-- LEFT COLUMN: WEDDING SETUP -->
+    <div class="studio-form-col">
+
+      <!-- 1. COUPLE & COVER -->
+      <section class="panel" aria-labelledby="sec-couple">
+        <div class="panel-head">
+          <span class="step-pill">01</span>
+          <div>
+            <h2 id="sec-couple">Couple &amp; Cover Details</h2>
+            <p class="panel-sub">Saved automatically in your browser so you only enter this once.</p>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>Groom First Name *</span>
+            <input type="text" id="groomFirst" placeholder="e.g. Rohan" required />
+          </label>
+          <label class="field">
+            <span>Groom Last Name</span>
+            <input type="text" id="groomLast" placeholder="e.g. Ahmed" />
+          </label>
+          <label class="field">
+            <span>Bride First Name *</span>
+            <input type="text" id="brideFirst" placeholder="e.g. Hijab" required />
+          </label>
+          <label class="field">
+            <span>Bride Last Name</span>
+            <input type="text" id="brideLast" placeholder="e.g. Sohail" />
+          </label>
+          <label class="field">
+            <span>Monogram (Wax Seal)</span>
+            <input type="text" id="monogram" placeholder="e.g. R & H" maxlength="10" />
+          </label>
+          <label class="field">
+            <span>City</span>
+            <input type="text" id="city" placeholder="e.g. Lahore" />
+          </label>
+          <label class="field field-full">
+            <span>Family Sign-Off (Finale Slide)</span>
+            <input type="text" id="signoff" placeholder="e.g. Mr. & Mrs. Imtiaz" />
+          </label>
+          <label class="field field-full">
+            <span>Cover Welcome Message</span>
+            <textarea id="coverMessage" rows="2" placeholder="We would be honoured to have you beside us as our happiest chapter begins."></textarea>
+          </label>
+          <label class="toggle-field field-full">
+            <input type="checkbox" id="showBismillah" checked />
+            <span>Show Arabic Bismillah on Envelope &amp; Cover</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- 2. FUNCTIONS (MEHNDI, BARAT, WALIMA) -->
+      <section class="panel" aria-labelledby="sec-events">
+        <div class="panel-head">
+          <span class="step-pill">02</span>
+          <div>
+            <h2 id="sec-events">Functions (Mehndi, Barat &amp; Walima)</h2>
+            <p class="panel-sub">Configure dates, venues and map links for all 3 functions.</p>
+          </div>
+        </div>
+
+        <div class="event-tabs" role="tablist" aria-label="Wedding Functions">
+          <button type="button" class="event-tab is-active" data-event-tab="mehndi" role="tab" aria-selected="true">
+            <span class="dot dot--mehndi"></span> Mehndi (مہندی)
+          </button>
+          <button type="button" class="event-tab" data-event-tab="barat" role="tab" aria-selected="false">
+            <span class="dot dot--barat"></span> Barat (بارات)
+          </button>
+          <button type="button" class="event-tab" data-event-tab="walima" role="tab" aria-selected="false">
+            <span class="dot dot--walima"></span> Walima (ولیمہ)
+          </button>
+        </div>
+
+        <div id="event-editor-container" class="event-editor"></div>
+      </section>
+
+      <!-- 3. CONTACT NUMBERS -->
+      <section class="panel" aria-labelledby="sec-contacts">
+        <div class="panel-head">
+          <span class="step-pill">03</span>
+          <div>
+            <h2 id="sec-contacts">Contact Numbers</h2>
+            <p class="panel-sub">Clickable phone numbers shown on the final slide (up to 5).</p>
+          </div>
+        </div>
+
+        <div id="contacts-editor" class="contacts-editor"></div>
+        <button type="button" id="add-contact-btn" class="btn btn-outline btn-sm">＋ Add Contact</button>
+      </section>
+
+    </div>
+
+    <!-- RIGHT COLUMN: GUEST LINK GENERATOR -->
+    <aside class="studio-share-col">
+      <div class="share-card">
+        <div class="panel-head">
+          <span class="step-pill step-pill--gold">04</span>
+          <div>
+            <h2>Generate Guest Link</h2>
+            <p class="panel-sub">Pick the guest &amp; only the functions they are invited to.</p>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>Guest Name *</span>
+          <input type="text" id="guestName" placeholder="e.g. Ameer Hamza or Chacha Rashid & Family" />
+        </label>
+
+        <div class="invite-select-wrap">
+          <div class="invite-select-top">
+            <span class="field-label">Invited Functions *</span>
+            <div class="preset-pills">
+              <button type="button" class="preset-btn" data-preset="all">All 3</button>
+              <button type="button" class="preset-btn" data-preset="mb">Mehndi + Barat</button>
+              <button type="button" class="preset-btn" data-preset="bw">Barat + Walima</button>
+              <button type="button" class="preset-btn" data-preset="w">Walima Only</button>
+            </div>
+          </div>
+
+          <div class="event-checks">
+            <label class="event-check event-check--mehndi">
+              <input type="checkbox" name="invitedEvent" value="mehndi" checked />
+              <span class="check-box">
+                <strong>Mehndi</strong>
+                <small id="check-date-mehndi">20 Nov</small>
+              </span>
+            </label>
+            <label class="event-check event-check--barat">
+              <input type="checkbox" name="invitedEvent" value="barat" checked />
+              <span class="check-box">
+                <strong>Barat</strong>
+                <small id="check-date-barat">21 Nov</small>
+              </span>
+            </label>
+            <label class="event-check event-check--walima">
+              <input type="checkbox" name="invitedEvent" value="walima" checked />
+              <span class="check-box">
+                <strong>Walima</strong>
+                <small id="check-date-walima">22 Nov</small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div id="validation-error" class="validation-error" role="alert" hidden></div>
+
+        <div class="summary-strip" id="summary-strip">
+          <span>6 Slides</span>
+          <i>·</i>
+          <span>Mehndi, Barat &amp; Walima</span>
+        </div>
+
+        <div class="link-output-box">
+          <label class="field-label" for="generated-url">Shareable Invitation Link</label>
+          <textarea id="generated-url" readonly rows="3" aria-label="Generated shareable URL"></textarea>
+        </div>
+
+        <div class="share-actions">
+          <button type="button" id="copy-link-btn" class="btn btn-gold">Copy Link</button>
+          <a id="whatsapp-share-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
+            Share on WhatsApp
+          </a>
+          <a id="preview-link-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-full">
+            Preview Guest Card ↗
+          </a>
+        </div>
+
+        <p class="save-status" id="save-status">Draft saved locally</p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="./invite-data.js"></script>
+  <script src="./create.js"></script>
+</body>
+</html>
