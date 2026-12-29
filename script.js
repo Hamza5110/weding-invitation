@@ -348,8 +348,8 @@
     return section;
   }
 
-  function renderInvitation() {
-    const data = window.InviteData.decodeInvitePayload();
+  async function renderInvitation() {
+    const data = await window.InviteData.decodeInvitePayload();
     const { couple, guest, events, contacts } = data;
     const coupleLabel = `${couple.groomFirst} ${couple.groomLast} Weds ${couple.brideFirst} ${couple.brideLast}`.trim();
 
@@ -648,8 +648,8 @@
     }
   });
 
-  window.addEventListener("hashchange", () => {
-    renderInvitation();
+  window.addEventListener("hashchange", async () => {
+    await renderInvitation();
     if (isDeckStarted) goToSlide(0);
   });
 

@@ -229,20 +229,63 @@
     );
   }
 
-  function buildShareUrlForGuest(guest) {
-    const payload = {
+  const shortLinkCache = new Map();
+  let shortLinkTimer = null;
+
+  async function buildShareForGuest(guest) {
+    const payload = window.InviteData.stripDefaults({
       couple: state.couple,
       guest: { name: guest.name, invitedEvents: guest.invitedEvents },
       events: state.events,
       contacts: state.contacts
-    };
+    });
     const isLocal =
       ["localhost", "127.0.0.1"].includes(window.location.hostname) ||
       window.location.protocol === "file:";
     const base = new URL(isLocal ? "./invite.html" : "./invite", window.location.href);
     base.search = "";
-    base.hash = `d=${window.InviteData.encodeInvitePayload(payload)}`;
-    return base.toString();
+    base.hash = `d=${await window.InviteData.encodeInvitePayload(payload)}`;
+    return {
+      longUrl: base.toString(),
+      payload,
+      signature: JSON.stringify(payload)
+    };
+  }
+
+  async function requestShortLink(info) {
+    const res = await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ payload: info.payload })
+    });
+    if (!res.ok) {
+      throw new Error(`Short link request failed: ${res.status}`);
+    }
+    const data = await res.json();
+    if (!data || !data.id) {
+      throw new Error("Short link response is missing an id");
+    }
+    return `${window.location.origin}/i/${data.id}`;
+  }
+
+  function scheduleShortLinks(infos, seq) {
+    window.clearTimeout(shortLinkTimer);
+    shortLinkTimer = window.setTimeout(async () => {
+      let created = false;
+      await Promise.all(
+        infos.map(async (info) => {
+          if (shortLinkCache.has(info.signature)) return;
+          try {
+            const shortUrl = await requestShortLink(info);
+            shortLinkCache.set(info.signature, shortUrl);
+            created = true;
+          } catch (err) {
+            console.warn("Short link is not available, using the long link:", err);
+          }
+        })
+      );
+      if (created && seq === guestRenderSeq) renderGuestList();
+    }, 900);
   }
 
   function buildWhatsAppText(guest, names, dateRange, url) {
@@ -282,8 +325,11 @@
     document.body.removeChild(area);
   }
 
-  function renderGuestList() {
+  let guestRenderSeq = 0;
+
+  async function renderGuestList() {
     if (!guestListEl) return;
+    const seq = ++guestRenderSeq;
     guestListEl.innerHTML = "";
 
     if (guestCountEl) {
@@ -298,7 +344,7 @@
       return;
     }
 
-    state.guests.forEach((guest) => {
+    const entries = state.guests.map((guest) => {
       const invitedObjs = guest.invitedEvents
         .map((k) => state.events[k])
         .filter(Boolean)
@@ -309,7 +355,21 @@
         );
       const names = invitedObjs.map((e) => e.title).join(", ") || "None";
       const dateRange = window.InviteData.formatDateRange(invitedObjs);
-      const url = buildShareUrlForGuest(guest);
+      return { guest, names, dateRange };
+    });
+
+    const infos = await Promise.all(
+      entries.map(({ guest }) => buildShareForGuest(guest))
+    );
+    if (seq !== guestRenderSeq) return;
+
+    const missingShort = [];
+
+    entries.forEach(({ guest, names, dateRange }, index) => {
+      const info = infos[index];
+      const shortUrl = shortLinkCache.get(info.signature);
+      if (!shortUrl) missingShort.push(info);
+      const url = shortUrl || info.longUrl;
 
       const card = document.createElement("article");
       card.className = "guest-card";
@@ -395,6 +455,10 @@
       card.append(head, eventsWrap, linkArea, actions);
       guestListEl.appendChild(card);
     });
+
+    if (missingShort.length) {
+      scheduleShortLinks(missingShort, seq);
+    }
   }
 
   function refreshOutput() {

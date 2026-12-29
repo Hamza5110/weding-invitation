@@ -3,5 +3,8 @@
   "redirects": [
     { "source": "/create", "destination": "/", "permanent": false },
     { "source": "/create.html", "destination": "/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/i/:code", "destination": "/invite.html" }
   ]
 }

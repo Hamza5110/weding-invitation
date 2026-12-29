@@ -93,8 +93,88 @@
     return new TextDecoder().decode(bytes);
   }
 
-  function encodeInvitePayload(data) {
-    return toBase64Url(JSON.stringify(data));
+  function bytesToBase64Url(bytes) {
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  }
+
+  function base64UrlToBytes(b64) {
+    let padded = b64.replace(/-/g, "+").replace(/_/g, "/");
+    while (padded.length % 4) padded += "=";
+    const binary = atob(padded);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  // Remove fields that already match the default invitation, so the link is smaller.
+  function stripDefaults(data) {
+    const base = cloneDefault();
+    if (!data || typeof data !== "object") return base;
+    const out = {};
+
+    const couple = {};
+    const srcCouple = data.couple || {};
+    Object.keys(base.couple).forEach((key) => {
+      if (srcCouple[key] === undefined) return;
+      if (JSON.stringify(srcCouple[key]) !== JSON.stringify(base.couple[key])) {
+        couple[key] = srcCouple[key];
+      }
+    });
+    if (Object.keys(couple).length) out.couple = couple;
+
+    if (data.guest && typeof data.guest === "object") {
+      out.guest = {
+        name: data.guest.name || "",
+        invitedEvents: Array.isArray(data.guest.invitedEvents)
+          ? data.guest.invitedEvents
+          : base.guest.invitedEvents
+      };
+    }
+
+    const events = {};
+    EVENT_ORDER.forEach((key) => {
+      const src = data.events && data.events[key];
+      if (!src) return;
+      const diff = {};
+      Object.keys(src).forEach((field) => {
+        if (field === "key") return;
+        const baseVal = base.events[key][field];
+        if (baseVal === undefined || JSON.stringify(src[field]) !== JSON.stringify(baseVal)) {
+          diff[field] = src[field];
+        }
+      });
+      if (Object.keys(diff).length) events[key] = diff;
+    });
+    if (Object.keys(events).length) out.events = events;
+
+    if (Array.isArray(data.contacts) && data.contacts.length) {
+      const same = JSON.stringify(data.contacts) === JSON.stringify(base.contacts);
+      if (!same) out.contacts = data.contacts;
+    }
+
+    return out;
+  }
+
+  async function encodeInvitePayload(data) {
+    const json = JSON.stringify(data);
+    if (typeof CompressionStream === "function") {
+      try {
+        const stream = new Blob([json])
+          .stream()
+          .pipeThrough(new CompressionStream("deflate-raw"));
+        const buf = await new Response(stream).arrayBuffer();
+        return "z." + bytesToBase64Url(new Uint8Array(buf));
+      } catch (err) {
+        // Fall back to plain encoding below.
+      }
+    }
+    return "j." + toBase64Url(json);
   }
 
   function mergeWithDefaults(parsed) {
@@ -137,8 +217,24 @@
     return base;
   }
 
-  function decodeInvitePayload() {
+  async function decodeInvitePayload() {
     try {
+      // Short link: /i/<id> (served by the API + storage).
+      const path = window.location.pathname || "";
+      const shortMatch = path.match(/^\/i\/([a-z0-9]+)\/?$/i);
+      if (shortMatch) {
+        const res = await fetch(
+          `/api/invite?id=${encodeURIComponent(shortMatch[1].toLowerCase())}`,
+          { headers: { Accept: "application/json" }, cache: "no-store" }
+        );
+        if (res.ok) {
+          const parsed = await res.json();
+          return mergeWithDefaults(parsed);
+        }
+        console.warn("Short invitation not found:", res.status);
+        return cloneDefault();
+      }
+
       const hash = window.location.hash || "";
       const search = window.location.search || "";
       let encoded = null;
@@ -152,7 +248,21 @@
       }
 
       if (!encoded) return cloneDefault();
-      const json = fromBase64Url(encoded);
+
+      let json;
+      if (encoded.startsWith("z.")) {
+        const bytes = base64UrlToBytes(encoded.slice(2));
+        const stream = new Blob([bytes])
+          .stream()
+          .pipeThrough(new DecompressionStream("deflate-raw"));
+        json = await new Response(stream).text();
+      } else if (encoded.startsWith("j.")) {
+        json = fromBase64Url(encoded.slice(2));
+      } else {
+        // Old links without a prefix.
+        json = fromBase64Url(encoded);
+      }
+
       const parsed = JSON.parse(json);
       return mergeWithDefaults(parsed);
     } catch (err) {
@@ -303,6 +413,7 @@
     EVENT_ORDER,
     cloneDefault,
     mergeWithDefaults,
+    stripDefaults,
     encodeInvitePayload,
     decodeInvitePayload,
     parseLocalDateTime,
