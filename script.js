@@ -23,6 +23,149 @@
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let autoStopped = prefersReduced;
 
+  // Background music
+  const music = document.getElementById("bg-music");
+  const musicToggle = document.getElementById("music-toggle");
+  const musicLabel = musicToggle ? musicToggle.querySelector("[data-music-label]") : null;
+  const MUSIC_VOLUME = 0.42;
+  let musicWanted = true;
+  let musicFadeTimer = null;
+  let musicUnlockHandler = null;
+
+  function setMusicUi(isPlaying) {
+    if (!musicToggle) return;
+    musicToggle.classList.toggle("is-playing", isPlaying);
+    musicToggle.setAttribute("aria-pressed", String(isPlaying));
+    musicToggle.setAttribute("aria-label", isPlaying ? "Pause background music" : "Play background music");
+    if (musicLabel) musicLabel.textContent = isPlaying ? "Music On" : "Music Off";
+  }
+
+  function fadeMusicTo(target, done) {
+    if (!music) return;
+    window.clearInterval(musicFadeTimer);
+    const start = music.volume;
+    const steps = 24;
+    let i = 0;
+    musicFadeTimer = window.setInterval(() => {
+      i += 1;
+      const next = start + ((target - start) * i) / steps;
+      music.volume = Math.min(1, Math.max(0, next));
+      if (i >= steps) {
+        window.clearInterval(musicFadeTimer);
+        if (done) done();
+      }
+    }, 40);
+  }
+
+  function removeMusicUnlock() {
+    if (!musicUnlockHandler) return;
+    window.removeEventListener("pointerdown", musicUnlockHandler);
+    window.removeEventListener("keydown", musicUnlockHandler);
+    window.removeEventListener("touchstart", musicUnlockHandler);
+    musicUnlockHandler = null;
+  }
+
+  function bindMusicUnlock() {
+    if (musicUnlockHandler) return;
+    musicUnlockHandler = () => {
+      removeMusicUnlock();
+      if (musicWanted && music && music.paused) playMusic();
+    };
+    window.addEventListener("pointerdown", musicUnlockHandler);
+    window.addEventListener("keydown", musicUnlockHandler);
+    window.addEventListener("touchstart", musicUnlockHandler);
+  }
+
+  function playMusic() {
+    if (!music) return;
+    try { music.volume = 0; } catch (err) { /* ignore */ }
+    const attempt = music.play();
+    if (attempt && typeof attempt.then === "function") {
+      attempt
+        .then(() => {
+          removeMusicUnlock();
+          fadeMusicTo(MUSIC_VOLUME);
+          setMusicUi(true);
+        })
+        .catch(() => {
+          setMusicUi(false);
+          bindMusicUnlock();
+        });
+    } else {
+      setMusicUi(true);
+    }
+  }
+
+  function pauseMusic() {
+    if (!music) return;
+    fadeMusicTo(0, () => {
+      music.pause();
+    });
+    setMusicUi(false);
+  }
+
+  function startMusic() {
+    if (!music) return;
+    musicWanted = true;
+    playMusic();
+  }
+
+  if (music) {
+    try { music.volume = 0; } catch (err) { /* ignore */ }
+    music.addEventListener("play", () => setMusicUi(true));
+    music.addEventListener("pause", () => {
+      window.clearInterval(musicFadeTimer);
+      setMusicUi(false);
+    });
+  }
+
+  if (musicToggle) {
+    musicToggle.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (!music) return;
+      if (musicWanted && !music.paused) {
+        musicWanted = false;
+        removeMusicUnlock();
+        pauseMusic();
+      } else {
+        musicWanted = true;
+        playMusic();
+      }
+    });
+  }
+
+  function spawnAmbientPetals() {
+    if (prefersReduced || !body) return;
+    if (document.querySelector(".ambient-petals")) return;
+    const wrap = document.createElement("div");
+    wrap.className = "ambient-petals";
+    wrap.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 16; i++) {
+      const petal = document.createElement("span");
+      petal.className = "ambient-petal";
+      petal.style.left = `${Math.random() * 100}%`;
+      petal.style.setProperty("--dur", `${8 + Math.random() * 7}s`);
+      petal.style.setProperty("--delay", `${Math.random() * 9}s`);
+      petal.style.setProperty("--drift", `${(Math.random() - 0.5) * 220}px`);
+      petal.style.setProperty("--size", `${6 + Math.random() * 8}px`);
+      wrap.appendChild(petal);
+    }
+    document.body.appendChild(wrap);
+    spawnAurora();
+  }
+
+  function spawnAurora() {
+    if (prefersReduced || !body) return;
+    if (document.querySelector(".deck-aurora")) return;
+    const aurora = document.createElement("div");
+    aurora.className = "deck-aurora";
+    aurora.setAttribute("aria-hidden", "true");
+    for (let i = 0; i < 3; i++) {
+      aurora.appendChild(document.createElement("span"));
+    }
+    document.body.appendChild(aurora);
+  }
+
   function downloadIcs(content, filename) {
     const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -369,6 +512,8 @@
     if (!stage || stage.classList.contains("opening")) return;
     stage.classList.add("opening");
     spawnPetals();
+    spawnAmbientPetals();
+    startMusic();
 
     window.setTimeout(() => {
       body.classList.remove("is-sealed");
@@ -449,7 +594,16 @@
     countdownEl.querySelector("[data-cd-days]").textContent = String(days).padStart(2, "0");
     countdownEl.querySelector("[data-cd-hours]").textContent = String(hours).padStart(2, "0");
     countdownEl.querySelector("[data-cd-minutes]").textContent = String(minutes).padStart(2, "0");
-    countdownEl.querySelector("[data-cd-seconds]").textContent = String(seconds).padStart(2, "0");
+    const secondsEl = countdownEl.querySelector("[data-cd-seconds]");
+    const secondsText = String(seconds).padStart(2, "0");
+    if (secondsEl && secondsEl.textContent !== secondsText) {
+      secondsEl.textContent = secondsText;
+      if (!prefersReduced) {
+        secondsEl.classList.remove("is-tick");
+        void secondsEl.offsetWidth;
+        secondsEl.classList.add("is-tick");
+      }
+    }
   }
 
   if (prevBtn) prevBtn.addEventListener("click", () => goToSlide(currentIndex - 1, true));
@@ -485,8 +639,13 @@
 
   document.addEventListener("visibilitychange", () => {
     if (!isDeckStarted) return;
-    if (document.hidden) clearAutoAdvance();
-    else if (!autoStopped) scheduleAutoAdvance();
+    if (document.hidden) {
+      clearAutoAdvance();
+      if (music && !music.paused) music.pause();
+    } else {
+      if (!autoStopped) scheduleAutoAdvance();
+      if (musicWanted && music && music.paused) playMusic();
+    }
   });
 
   window.addEventListener("hashchange", () => {
