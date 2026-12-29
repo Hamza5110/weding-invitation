@@ -15,7 +15,7 @@
   <header class="studio-header">
     <div class="studio-header-inner">
       <div class="studio-brand">
-        <div class="studio-badge" id="preview-monogram">R &amp; H</div>
+        <div class="studio-badge" id="preview-monogram">A &amp; S</div>
         <div>
           <p class="studio-eyebrow">No-Code Invitation Studio</p>
           <h1>Create Your Wedding Card</h1>
@@ -45,23 +45,23 @@
         <div class="field-grid">
           <label class="field">
             <span>Groom First Name *</span>
-            <input type="text" id="groomFirst" placeholder="e.g. Rohan" required />
+            <input type="text" id="groomFirst" placeholder="e.g. Ali" required />
           </label>
           <label class="field">
             <span>Groom Last Name</span>
-            <input type="text" id="groomLast" placeholder="e.g. Ahmed" />
+            <input type="text" id="groomLast" placeholder="e.g. Khan" />
           </label>
           <label class="field">
             <span>Bride First Name *</span>
-            <input type="text" id="brideFirst" placeholder="e.g. Hijab" required />
+            <input type="text" id="brideFirst" placeholder="e.g. Sara" required />
           </label>
           <label class="field">
             <span>Bride Last Name</span>
-            <input type="text" id="brideLast" placeholder="e.g. Sohail" />
+            <input type="text" id="brideLast" placeholder="e.g. Malik" />
           </label>
           <label class="field">
             <span>Monogram (Wax Seal)</span>
-            <input type="text" id="monogram" placeholder="e.g. R & H" maxlength="10" />
+            <input type="text" id="monogram" placeholder="e.g. A & S" maxlength="10" />
           </label>
           <label class="field">
             <span>City</span>
@@ -69,7 +69,7 @@
           </label>
           <label class="field field-full">
             <span>Family Sign-Off (Finale Slide)</span>
-            <input type="text" id="signoff" placeholder="e.g. Mr. & Mrs. Imtiaz" />
+            <input type="text" id="signoff" placeholder="e.g. Mr. & Mrs. Khan" />
           </label>
           <label class="field field-full">
             <span>Cover Welcome Message</span>
@@ -123,20 +123,20 @@
 
     </div>
 
-    <!-- RIGHT COLUMN: GUEST LINK GENERATOR -->
+    <!-- RIGHT COLUMN: GUEST LINKS -->
     <aside class="studio-share-col">
       <div class="share-card">
         <div class="panel-head">
           <span class="step-pill step-pill--gold">04</span>
           <div>
-            <h2>Generate Guest Link</h2>
-            <p class="panel-sub">Pick the guest &amp; only the functions they are invited to.</p>
+            <h2>Guest Invitations</h2>
+            <p class="panel-sub">Add guests one by one or import a list. Pick the functions, then send each personal link.</p>
           </div>
         </div>
 
         <label class="field">
           <span>Guest Name *</span>
-          <input type="text" id="guestName" placeholder="e.g. Ameer Hamza or Chacha Rashid & Family" />
+          <input type="text" id="guestName" placeholder="e.g. Bilal Ahmed or Khan Family" />
         </label>
 
         <div class="invite-select-wrap">
@@ -177,26 +177,31 @@
 
         <div id="validation-error" class="validation-error" role="alert" hidden></div>
 
+        <button type="button" id="add-guest-btn" class="btn btn-gold btn-full add-guest-btn">＋ Add Guest &amp; Generate Link</button>
+
         <div class="summary-strip" id="summary-strip">
           <span>6 Slides</span>
           <i>·</i>
           <span>Mehndi, Barat &amp; Walima</span>
         </div>
 
-        <div class="link-output-box">
-          <label class="field-label" for="generated-url">Shareable Invitation Link</label>
-          <textarea id="generated-url" readonly rows="3" aria-label="Generated shareable URL"></textarea>
+        <div class="bulk-block">
+          <span class="field-label">Add Many Guests at Once</span>
+          <p class="bulk-hint">Download the template, fill the names, then import the file. A link is made for each guest. Write YES or NO in the function columns.</p>
+          <div class="bulk-actions">
+            <button type="button" id="download-template-btn" class="btn btn-outline btn-sm">⬇ Download Template</button>
+            <button type="button" id="import-btn" class="btn btn-outline btn-sm">⬆ Import Guest List</button>
+            <input type="file" id="import-file" accept=".csv,text/csv" hidden />
+          </div>
+          <p class="bulk-status" id="import-status" role="status" hidden></p>
         </div>
 
-        <div class="share-actions">
-          <button type="button" id="copy-link-btn" class="btn btn-gold">Copy Link</button>
-          <a id="whatsapp-share-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp">
-            Share on WhatsApp
-          </a>
-          <a id="preview-link-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-full">
-            Preview Guest Card ↗
-          </a>
+        <div class="guest-list-head">
+          <span class="field-label">Guest Links</span>
+          <span class="guest-count" id="guest-count">0 guests</span>
         </div>
+
+        <div id="guest-list" class="guest-list"></div>
 
         <p class="save-status" id="save-status">Draft saved locally</p>
       </div>

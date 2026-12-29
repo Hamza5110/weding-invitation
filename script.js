@@ -10,6 +10,8 @@
   const totalLabel = document.querySelector("[data-deck-total]");
   const progressBar = document.querySelector("[data-deck-bar]");
   const countdownEl = document.querySelector("[data-countdown]");
+  const countdownPastEl = document.querySelector("[data-countdown-past]");
+  const saveAllBtn = document.querySelector("[data-save-all]");
 
   const AUTO_DELAY = 6000;
   let slides = [];
@@ -19,6 +21,57 @@
   let targetTimestamp = Date.now();
 
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let autoStopped = prefersReduced;
+
+  function downloadIcs(content, filename) {
+    const blob = new Blob([content], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function copyNumber(text, button) {
+    const finish = () => {
+      const old = button.textContent;
+      button.textContent = "Copied ✓";
+      window.setTimeout(() => {
+        button.textContent = old;
+      }, 1600);
+    };
+    const fallback = () => {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+        finish();
+      } catch {
+        // Ignore copy errors
+      }
+      document.body.removeChild(area);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(finish).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function joinNames(list) {
+    const names = list.map((e) => e.title);
+    if (names.length <= 1) return names.join("");
+    if (names.length === 2) return `${names[0]} and ${names[1]}`;
+    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  }
 
   function createEventSlideElement(eventObj, chapterNum, coupleLabel) {
     const parts = window.InviteData.formatEventDateParts(eventObj.dateTime);
@@ -141,15 +194,7 @@
     calBtn.innerHTML = 'Add to Calendar <span aria-hidden="true">＋</span>';
     calBtn.addEventListener("click", () => {
       const ics = window.InviteData.buildIcsContent(eventObj, coupleLabel);
-      const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${eventObj.key}-invitation.ics`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadIcs(ics, `${eventObj.key}-invitation.ics`);
     });
 
     actions.append(mapLink, calBtn);
@@ -239,6 +284,7 @@
       contactsListEl.innerHTML = "";
       contacts.forEach((c) => {
         const li = document.createElement("li");
+        li.className = "contact-item";
         const a = document.createElement("a");
         a.href = window.InviteData.formatTelHref(c.phone);
         const nameSpan = document.createElement("span");
@@ -246,7 +292,15 @@
         const phoneStrong = document.createElement("strong");
         phoneStrong.textContent = c.phone;
         a.append(nameSpan, phoneStrong);
-        li.appendChild(a);
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "contact-copy";
+        copyBtn.textContent = "Copy";
+        copyBtn.setAttribute("aria-label", `Copy phone number for ${c.name}`);
+        copyBtn.addEventListener("click", () => copyNumber(c.phone, copyBtn));
+
+        li.append(a, copyBtn);
         contactsListEl.appendChild(li);
       });
     }
@@ -255,6 +309,45 @@
     if (totalLabel) {
       totalLabel.textContent = String(slides.length).padStart(2, "0");
     }
+
+    // Cover summary line
+    const summaryEl = document.querySelector("[data-cover-summary]");
+    if (summaryEl) {
+      const listText = joinNames(invitedList);
+      summaryEl.textContent = listText ? `You are invited to ${listText} · ${dateRangeStr}` : "";
+      summaryEl.hidden = !listText;
+    }
+
+    // Jump menu on the cover
+    const jumpEl = document.querySelector("[data-deck-jump]");
+    if (jumpEl) {
+      jumpEl.innerHTML = "";
+      invitedList.forEach((evt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "deck-jump-chip";
+        btn.textContent = evt.title;
+        btn.addEventListener("click", () => goToSlide(2 + idx, true));
+        jumpEl.appendChild(btn);
+      });
+      const contactBtn = document.createElement("button");
+      contactBtn.type = "button";
+      contactBtn.className = "deck-jump-chip deck-jump-chip--alt";
+      contactBtn.textContent = "Contacts";
+      contactBtn.addEventListener("click", () => goToSlide(slides.length - 1, true));
+      jumpEl.appendChild(contactBtn);
+      jumpEl.hidden = !slides.length;
+    }
+
+    // Save all invited events in one calendar file
+    if (saveAllBtn) {
+      saveAllBtn.hidden = invitedList.length < 2;
+      saveAllBtn.onclick = () => {
+        const ics = window.InviteData.buildIcsContentForEvents(invitedList, coupleLabel);
+        downloadIcs(ics, "wedding-events.ics");
+      };
+    }
+
     updateCountdown();
   }
 
@@ -306,16 +399,27 @@
     }
   }
 
+  function stopAutoAdvance() {
+    autoStopped = true;
+    clearAutoAdvance();
+    if (progressBar) progressBar.classList.remove("is-running");
+  }
+
   function scheduleAutoAdvance() {
     clearAutoAdvance();
+    if (autoStopped) {
+      if (progressBar) progressBar.classList.remove("is-running");
+      return;
+    }
     restartProgressBar();
     autoTimer = window.setTimeout(() => {
       goToSlide((currentIndex + 1) % slides.length);
     }, AUTO_DELAY);
   }
 
-  function goToSlide(index) {
+  function goToSlide(index, fromUser) {
     if (!slides.length) return;
+    if (fromUser) stopAutoAdvance();
     currentIndex = (index + slides.length) % slides.length;
     if (track) {
       track.style.transform = `translateX(-${currentIndex * 100}%)`;
@@ -331,7 +435,12 @@
 
   function updateCountdown() {
     if (!countdownEl) return;
-    const diff = Math.max(0, targetTimestamp - Date.now());
+    const now = Date.now();
+    const isPast = now >= targetTimestamp;
+    countdownEl.hidden = isPast;
+    if (countdownPastEl) countdownPastEl.hidden = !isPast;
+    if (isPast) return;
+    const diff = Math.max(0, targetTimestamp - now);
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
     const minutes = Math.floor((diff / (1000 * 60)) % 60);
@@ -343,13 +452,13 @@
     countdownEl.querySelector("[data-cd-seconds]").textContent = String(seconds).padStart(2, "0");
   }
 
-  if (prevBtn) prevBtn.addEventListener("click", () => goToSlide(currentIndex - 1));
-  if (nextBtn) nextBtn.addEventListener("click", () => goToSlide(currentIndex + 1));
+  if (prevBtn) prevBtn.addEventListener("click", () => goToSlide(currentIndex - 1, true));
+  if (nextBtn) nextBtn.addEventListener("click", () => goToSlide(currentIndex + 1, true));
 
   window.addEventListener("keydown", (event) => {
     if (body.classList.contains("is-sealed")) return;
-    if (event.key === "ArrowRight") goToSlide(currentIndex + 1);
-    if (event.key === "ArrowLeft") goToSlide(currentIndex - 1);
+    if (event.key === "ArrowRight") goToSlide(currentIndex + 1, true);
+    if (event.key === "ArrowLeft") goToSlide(currentIndex - 1, true);
   });
 
   // Touch / Pointer horizontal swipe
@@ -365,8 +474,8 @@
       const delta = e.clientX - startX;
       startX = null;
       if (Math.abs(delta) >= 48) {
-        if (delta < 0) goToSlide(currentIndex + 1);
-        else goToSlide(currentIndex - 1);
+        if (delta < 0) goToSlide(currentIndex + 1, true);
+        else goToSlide(currentIndex - 1, true);
       }
     });
     deck.addEventListener("pointercancel", () => {
@@ -377,7 +486,7 @@
   document.addEventListener("visibilitychange", () => {
     if (!isDeckStarted) return;
     if (document.hidden) clearAutoAdvance();
-    else scheduleAutoAdvance();
+    else if (!autoStopped) scheduleAutoAdvance();
   });
 
   window.addEventListener("hashchange", () => {

@@ -1,19 +1,19 @@
 (function (global) {
   const DEFAULT_INVITATION_DATA = {
     couple: {
-      groomFirst: "Rohan",
-      groomLast: "Ahmed",
-      brideFirst: "Hijab",
-      brideLast: "Sohail",
-      monogram: "R & H",
+      groomFirst: "Ali",
+      groomLast: "Khan",
+      brideFirst: "Sara",
+      brideLast: "Malik",
+      monogram: "A & S",
       city: "Lahore",
-      signoff: "Mr. & Mrs. Imtiaz",
+      signoff: "Mr. & Mrs. Khan",
       eyebrow: "With the blessings of Allah Almighty and the loving prayers of our families",
       message: "We would be honoured to have you beside us as our happiest chapter begins.",
       showBismillah: true
     },
     guest: {
-      name: "Ameer Hamza",
+      name: "Bilal Ahmed",
       invitedEvents: ["mehndi", "barat", "walima"]
     },
     events: {
@@ -27,37 +27,37 @@
         venue: "Kabana Executive Lounge",
         address: "19-Km Lahore–Kasur Road, Glaxo Town, Lahore",
         mapUrl: "https://maps.app.goo.gl/Snk42dog6GfuFPrcA",
-        hostedBy: "Mr. & Mrs. Imtiaz"
+        hostedBy: "Mr. & Mrs. Khan"
       },
       barat: {
         key: "barat",
         title: "Barat",
         urduTitle: "بارات",
         eyebrow: "Nikah · Rukhsati · Duaein",
-        story: "Under glowing chandeliers and crimson roses, we welcome the Barat and witness Rohan and Hijab begin their lifelong journey together.",
+        story: "Under glowing chandeliers and crimson roses, we welcome the Barat and witness Ali and Sara begin their lifelong journey together.",
         dateTime: "2026-11-21T19:00",
         venue: "Kabana Executive Lounge",
         address: "19-Km Lahore–Kasur Road, Glaxo Town, Lahore",
         mapUrl: "https://maps.app.goo.gl/Snk42dog6GfuFPrcA",
-        hostedBy: "Mr. & Mrs. Imtiaz"
+        hostedBy: "Mr. & Mrs. Khan"
       },
       walima: {
         key: "walima",
         title: "Walima",
         urduTitle: "ولیمہ",
         eyebrow: "Shukr · Ziyafat · Nayi Shuruaat",
-        story: "With grateful hearts, we share an elegant dinner and celebrate the first beautiful evening of Rohan and Hijab’s new chapter.",
+        story: "With grateful hearts, we share an elegant dinner and celebrate the first beautiful evening of Ali and Sara’s new chapter.",
         dateTime: "2026-11-22T19:00",
         venue: "Kabana Executive Lounge",
         address: "19-Km Lahore–Kasur Road, Glaxo Town, Lahore",
         mapUrl: "https://maps.app.goo.gl/Snk42dog6GfuFPrcA",
-        hostedBy: "Mumtaz Begum"
+        hostedBy: "Mrs. Fatima Khan"
       }
     },
     contacts: [
-      { name: "Imtiaz Ahmed", phone: "0300 8474531" },
-      { name: "Affan Ahmed", phone: "0339 2007358" },
-      { name: "M. Shafqat", phone: "0334 9774908" }
+      { name: "Usman Khan", phone: "0300 0000001" },
+      { name: "Hamza Malik", phone: "0300 0000002" },
+      { name: "Zainab Ali", phone: "0300 0000003" }
     ]
   };
 
@@ -243,25 +243,49 @@
     );
   }
 
-  function buildIcsContent(eventObj, coupleLabel) {
+  function escapeIcsText(value) {
+    return String(value || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/\r?\n/g, "\\n")
+      .replace(/,/g, "\\,")
+      .replace(/;/g, "\\;");
+  }
+
+  function buildVeventLines(eventObj, coupleLabel) {
     const start = parseLocalDateTime(eventObj.dateTime);
     const end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
     const location = [eventObj.venue, eventObj.address].filter(Boolean).join(", ");
     const description = `${eventObj.title} hosted by ${eventObj.hostedBy} celebrating ${coupleLabel}.`;
 
     return [
+      "BEGIN:VEVENT",
+      `UID:${eventObj.key}-${toIcsUtcStamp(start)}@wedding-invitation`,
+      `SUMMARY:${escapeIcsText(`${eventObj.title} - ${coupleLabel}`)}`,
+      `DTSTART:${toIcsUtcStamp(start)}`,
+      `DTEND:${toIcsUtcStamp(end)}`,
+      `LOCATION:${escapeIcsText(location)}`,
+      `DESCRIPTION:${escapeIcsText(description)}`,
+      "END:VEVENT"
+    ];
+  }
+
+  function buildIcsContentForEvents(eventsList, coupleLabel) {
+    const list = Array.isArray(eventsList) ? eventsList.filter(Boolean) : [];
+    const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
       "PRODID:-//Wedding Invitation//EN",
-      "BEGIN:VEVENT",
-      `SUMMARY:${eventObj.title} - ${coupleLabel}`,
-      `DTSTART:${toIcsUtcStamp(start)}`,
-      `DTEND:${toIcsUtcStamp(end)}`,
-      `LOCATION:${location}`,
-      `DESCRIPTION:${description}`,
-      "END:VEVENT",
-      "END:VCALENDAR"
-    ].join("\r\n");
+      "CALSCALE:GREGORIAN"
+    ];
+    list.forEach((evt) => {
+      lines.push(...buildVeventLines(evt, coupleLabel));
+    });
+    lines.push("END:VCALENDAR");
+    return lines.join("\r\n");
+  }
+
+  function buildIcsContent(eventObj, coupleLabel) {
+    return buildIcsContentForEvents([eventObj], coupleLabel);
   }
 
   function formatTelHref(phone) {
@@ -285,6 +309,7 @@
     formatEventDateParts,
     formatDateRange,
     buildIcsContent,
+    buildIcsContentForEvents,
     formatTelHref
   };
 })(window);

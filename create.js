@@ -27,19 +27,67 @@
 
   const validationErrorEl = document.getElementById("validation-error");
   const summaryStripEl = document.getElementById("summary-strip");
-  const generatedUrlEl = document.getElementById("generated-url");
-  const copyLinkBtn = document.getElementById("copy-link-btn");
-  const whatsappBtn = document.getElementById("whatsapp-share-btn");
-  const previewLinkBtn = document.getElementById("preview-link-btn");
+  const addGuestBtn = document.getElementById("add-guest-btn");
+  const guestListEl = document.getElementById("guest-list");
+  const guestCountEl = document.getElementById("guest-count");
   const saveStatusEl = document.getElementById("save-status");
+  const downloadTemplateBtn = document.getElementById("download-template-btn");
+  const importBtn = document.getElementById("import-btn");
+  const importFileEl = document.getElementById("import-file");
+  const importStatusEl = document.getElementById("import-status");
+
+  const YES_VALUES = ["yes", "y", "1", "true", "x", "✓", "haan", "ha"];
+  const NO_VALUES = ["no", "n", "0", "false", "-"];
+
+  function makeGuestId() {
+    return `g_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function normalizeGuests(rawList, fallbackGuest) {
+    const list = Array.isArray(rawList) ? rawList : [];
+    const out = [];
+    list.forEach((g) => {
+      if (!g || typeof g !== "object") return;
+      const name = String(g.name || "").trim();
+      if (!name) return;
+      const invited = Array.isArray(g.invitedEvents)
+        ? window.InviteData.EVENT_ORDER.filter((k) => g.invitedEvents.includes(k))
+        : [];
+      out.push({
+        id: String(g.id || makeGuestId()),
+        name,
+        invitedEvents: invited.length ? invited : window.InviteData.EVENT_ORDER.slice()
+      });
+    });
+
+    if (!out.length && fallbackGuest && typeof fallbackGuest === "object") {
+      const name = String(fallbackGuest.name || "").trim();
+      if (name) {
+        const invited = Array.isArray(fallbackGuest.invitedEvents)
+          ? window.InviteData.EVENT_ORDER.filter((k) => fallbackGuest.invitedEvents.includes(k))
+          : [];
+        out.push({
+          id: makeGuestId(),
+          name,
+          invitedEvents: invited.length ? invited : window.InviteData.EVENT_ORDER.slice()
+        });
+      }
+    }
+    return out;
+  }
 
   function loadDraft() {
+    const defaults = window.InviteData.cloneDefault();
+    defaults.guests = [];
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return window.InviteData.cloneDefault();
-      return window.InviteData.mergeWithDefaults(JSON.parse(raw));
+      if (!raw) return defaults;
+      const parsed = JSON.parse(raw);
+      const merged = window.InviteData.mergeWithDefaults(parsed);
+      merged.guests = normalizeGuests(parsed && parsed.guests, parsed && parsed.guest);
+      return merged;
     } catch {
-      return window.InviteData.cloneDefault();
+      return defaults;
     }
   }
 
@@ -58,7 +106,7 @@
     const g = (state.couple.groomFirst || "").trim().charAt(0).toUpperCase();
     const b = (state.couple.brideFirst || "").trim().charAt(0).toUpperCase();
     if (g && b) return `${g} & ${b}`;
-    return g || b || "R & H";
+    return g || b || "A & S";
   }
 
   function hydrateCoupleInputs() {
@@ -73,10 +121,7 @@
     coverMessageEl.value = state.couple.message;
     showBismillahEl.checked = state.couple.showBismillah !== false;
 
-    guestNameEl.value = state.guest.name;
-    invitedCheckboxes.forEach((cb) => {
-      cb.checked = state.guest.invitedEvents.includes(cb.value);
-    });
+    guestNameEl.value = "";
   }
 
   function renderEventEditor() {
@@ -178,11 +223,175 @@
     });
   }
 
-  function buildShareUrl() {
+  function getPendingEvents() {
+    return window.InviteData.EVENT_ORDER.filter((k) =>
+      invitedCheckboxes.some((box) => box.value === k && box.checked)
+    );
+  }
+
+  function buildShareUrlForGuest(guest) {
+    const payload = {
+      couple: state.couple,
+      guest: { name: guest.name, invitedEvents: guest.invitedEvents },
+      events: state.events,
+      contacts: state.contacts
+    };
     const base = new URL("./index.html", window.location.href);
     base.search = "";
-    base.hash = `d=${window.InviteData.encodeInvitePayload(state)}`;
+    base.hash = `d=${window.InviteData.encodeInvitePayload(payload)}`;
     return base.toString();
+  }
+
+  function buildWhatsAppText(guest, names, dateRange, url) {
+    const coupleLabel = `${state.couple.groomFirst} & ${state.couple.brideFirst}`;
+    return `Assalam-o-Alaikum ${guest.name},\nYou are warmly invited to the wedding celebrations of ${coupleLabel} (${names} · ${dateRange}).\n\nOpen your personal invitation card:\n${url}`;
+  }
+
+  function copyText(text, button) {
+    const done = () => {
+      const old = button.textContent;
+      button.textContent = "Copied ✓";
+      window.setTimeout(() => {
+        button.textContent = old;
+      }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      document.execCommand("copy");
+      done();
+    } catch {
+      // Ignore copy errors
+    }
+    document.body.removeChild(area);
+  }
+
+  function renderGuestList() {
+    if (!guestListEl) return;
+    guestListEl.innerHTML = "";
+
+    if (guestCountEl) {
+      guestCountEl.textContent = `${state.guests.length} guest${state.guests.length === 1 ? "" : "s"}`;
+    }
+
+    if (!state.guests.length) {
+      const empty = document.createElement("p");
+      empty.className = "guest-empty";
+      empty.textContent = "No guests yet. Add one above, or import a list.";
+      guestListEl.appendChild(empty);
+      return;
+    }
+
+    state.guests.forEach((guest) => {
+      const invitedObjs = guest.invitedEvents
+        .map((k) => state.events[k])
+        .filter(Boolean)
+        .sort(
+          (a, b) =>
+            window.InviteData.parseLocalDateTime(a.dateTime) -
+            window.InviteData.parseLocalDateTime(b.dateTime)
+        );
+      const names = invitedObjs.map((e) => e.title).join(", ") || "None";
+      const dateRange = window.InviteData.formatDateRange(invitedObjs);
+      const url = buildShareUrlForGuest(guest);
+
+      const card = document.createElement("article");
+      card.className = "guest-card";
+
+      const head = document.createElement("div");
+      head.className = "guest-card-head";
+      const nameEl = document.createElement("strong");
+      nameEl.textContent = guest.name;
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "btn-remove btn-remove--sm";
+      removeBtn.title = "Remove guest";
+      removeBtn.textContent = "×";
+      removeBtn.addEventListener("click", () => {
+        state.guests = state.guests.filter((item) => item.id !== guest.id);
+        refreshOutput();
+      });
+      head.append(nameEl, removeBtn);
+
+      const eventsWrap = document.createElement("div");
+      eventsWrap.className = "guest-events";
+      eventsWrap.setAttribute("role", "group");
+      eventsWrap.setAttribute("aria-label", `Functions for ${guest.name}`);
+      window.InviteData.EVENT_ORDER.forEach((key) => {
+        const evt = state.events[key];
+        const parts = window.InviteData.formatEventDateParts(evt.dateTime);
+        const label = document.createElement("label");
+        label.className = `guest-event guest-event--${key}`;
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = guest.invitedEvents.includes(key);
+        const chip = document.createElement("span");
+        chip.textContent = `${evt.title} · ${parts.day} ${parts.monthShort}`;
+        box.addEventListener("change", () => {
+          const current = new Set(guest.invitedEvents);
+          if (box.checked) current.add(key);
+          else current.delete(key);
+          const next = window.InviteData.EVENT_ORDER.filter((k) => current.has(k));
+          if (!next.length) {
+            box.checked = true;
+            return;
+          }
+          guest.invitedEvents = next;
+          refreshOutput();
+        });
+        label.append(box, chip);
+        eventsWrap.appendChild(label);
+      });
+
+      const linkArea = document.createElement("textarea");
+      linkArea.className = "guest-link";
+      linkArea.readOnly = true;
+      linkArea.rows = 2;
+      linkArea.value = url;
+      linkArea.setAttribute("aria-label", `Invitation link for ${guest.name}`);
+      linkArea.addEventListener("focus", () => linkArea.select());
+
+      const actions = document.createElement("div");
+      actions.className = "guest-card-actions";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn btn-gold btn-sm";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", () => copyText(url, copyBtn));
+
+      const waLink = document.createElement("a");
+      waLink.className = "btn btn-whatsapp btn-sm";
+      waLink.href = `https://wa.me/?text=${encodeURIComponent(buildWhatsAppText(guest, names, dateRange, url))}`;
+      waLink.target = "_blank";
+      waLink.rel = "noopener noreferrer";
+      waLink.textContent = "WhatsApp";
+
+      const previewLink = document.createElement("a");
+      previewLink.className = "btn btn-outline btn-sm";
+      previewLink.href = url;
+      previewLink.target = "_blank";
+      previewLink.rel = "noopener noreferrer";
+      previewLink.textContent = "Preview ↗";
+
+      actions.append(copyBtn, waLink, previewLink);
+
+      card.append(head, eventsWrap, linkArea, actions);
+      guestListEl.appendChild(card);
+    });
   }
 
   function refreshOutput() {
@@ -191,8 +400,6 @@
     const errors = [];
     if (!state.couple.groomFirst.trim()) errors.push("Groom first name is required.");
     if (!state.couple.brideFirst.trim()) errors.push("Bride first name is required.");
-    if (!state.guest.name.trim()) errors.push("Guest name is required.");
-    if (!state.guest.invitedEvents.length) errors.push("Select at least 1 function (Mehndi, Barat, or Walima).");
 
     if (errors.length) {
       validationErrorEl.hidden = false;
@@ -201,19 +408,201 @@
       validationErrorEl.hidden = true;
     }
 
-    const invitedObjs = state.guest.invitedEvents.map((k) => state.events[k]).filter(Boolean);
+    const pendingEvents = getPendingEvents();
+    const invitedObjs = pendingEvents.map((k) => state.events[k]).filter(Boolean);
     const slideCount = 3 + invitedObjs.length;
     const names = invitedObjs.map((e) => e.title).join(", ") || "None";
     const dateRange = window.InviteData.formatDateRange(invitedObjs);
     summaryStripEl.innerHTML = `<span>${slideCount} Slides</span><i>·</i><span>${names}</span><i>·</i><span>${dateRange}</span>`;
 
-    const url = buildShareUrl();
-    generatedUrlEl.value = url;
-    previewLinkBtn.href = url;
+    renderGuestList();
+  }
 
-    const coupleLabel = `${state.couple.groomFirst} & ${state.couple.brideFirst}`;
-    const waText = `Assalam-o-Alaikum ${state.guest.name},\nYou are warmly invited to the wedding celebrations of ${coupleLabel} (${names} · ${dateRange}).\n\nOpen your personal invitation card:\n${url}`;
-    whatsappBtn.href = `https://wa.me/?text=${encodeURIComponent(waText)}`;
+  function addGuest() {
+    const errors = [];
+    if (!state.couple.groomFirst.trim()) errors.push("Groom first name is required.");
+    if (!state.couple.brideFirst.trim()) errors.push("Bride first name is required.");
+    const name = guestNameEl.value.trim();
+    if (!name) errors.push("Guest name is required.");
+    const events = getPendingEvents();
+    if (!events.length) errors.push("Select at least 1 function (Mehndi, Barat, or Walima).");
+
+    if (errors.length) {
+      validationErrorEl.hidden = false;
+      validationErrorEl.textContent = errors[0];
+      return;
+    }
+
+    state.guests.unshift({ id: makeGuestId(), name, invitedEvents: events });
+    guestNameEl.value = "";
+    guestNameEl.focus();
+    refreshOutput();
+  }
+
+  // Bulk guests: CSV template, import and per-guest function toggles
+  function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    const src = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ",") {
+        row.push(field);
+        field = "";
+      } else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && src[i + 1] === "\n") i++;
+        row.push(field);
+        field = "";
+        rows.push(row);
+        row = [];
+      } else {
+        field += ch;
+      }
+    }
+    if (field.length || row.length) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some((c) => c !== ""));
+  }
+
+  function parseYesNo(value, fallback) {
+    const v = String(value || "").trim().toLowerCase();
+    if (!v) return fallback;
+    if (YES_VALUES.includes(v)) return true;
+    if (NO_VALUES.includes(v)) return false;
+    return null;
+  }
+
+  function detectColumns(headerRow) {
+    const cols = { name: -1, events: {} };
+    headerRow.forEach((cell, idx) => {
+      const h = String(cell || "").trim().toLowerCase();
+      if (cols.name < 0 && ["name", "guest", "guest name", "full name"].includes(h)) {
+        cols.name = idx;
+      }
+      window.InviteData.EVENT_ORDER.forEach((key) => {
+        if (cols.events[key] === undefined && (h === key || h === `${key}?` || h.startsWith(`${key} `))) {
+          cols.events[key] = idx;
+        }
+      });
+    });
+    return cols;
+  }
+
+  function buildGuestFromRow(cells, cols) {
+    const name = String(cells[cols.name] || "").trim();
+    if (!name) return { error: "name" };
+    const invited = [];
+    let badValue = false;
+    window.InviteData.EVENT_ORDER.forEach((key) => {
+      const col = cols.events[key];
+      if (col === undefined) {
+        invited.push(key);
+        return;
+      }
+      const val = parseYesNo(cells[col], true);
+      if (val === null) badValue = true;
+      else if (val) invited.push(key);
+    });
+    if (badValue) return { error: "value" };
+    if (!invited.length) return { error: "events" };
+    return { name, invitedEvents: invited };
+  }
+
+  function showImportStatus(text, isError) {
+    if (!importStatusEl) return;
+    importStatusEl.hidden = false;
+    importStatusEl.textContent = text;
+    importStatusEl.classList.toggle("is-error", Boolean(isError));
+  }
+
+  function handleImportText(text) {
+    const rows = parseCsv(text);
+    if (!rows.length) {
+      showImportStatus("The file is empty.", true);
+      return;
+    }
+
+    let cols = detectColumns(rows[0]);
+    let dataRows;
+    if (cols.name >= 0) {
+      dataRows = rows.slice(1);
+    } else {
+      cols = { name: 0, events: {} };
+      dataRows = rows;
+    }
+
+    const existing = new Set(state.guests.map((g) => g.name.toLowerCase()));
+    const added = [];
+    let duplicates = 0;
+    let skipped = 0;
+
+    dataRows.forEach((cells) => {
+      const res = buildGuestFromRow(cells, cols);
+      if (res.error) {
+        skipped++;
+        return;
+      }
+      const key = res.name.toLowerCase();
+      if (existing.has(key)) {
+        duplicates++;
+        return;
+      }
+      existing.add(key);
+      added.push({ id: makeGuestId(), name: res.name, invitedEvents: res.invitedEvents });
+    });
+
+    if (!added.length) {
+      const parts = [];
+      if (duplicates) parts.push(`${duplicates} duplicate${duplicates === 1 ? "" : "s"}`);
+      if (skipped) parts.push(`${skipped} row${skipped === 1 ? "" : "s"} with a missing or wrong value`);
+      showImportStatus(`No new guests added. ${parts.length ? `Skipped ${parts.join(" and ")}.` : ""}`.trim(), true);
+      return;
+    }
+
+    state.guests = state.guests.concat(added);
+    refreshOutput();
+
+    const parts = [`Imported ${added.length} guest${added.length === 1 ? "" : "s"}.`];
+    if (duplicates) parts.push(`Skipped ${duplicates} duplicate${duplicates === 1 ? "" : "s"}.`);
+    if (skipped) parts.push(`Skipped ${skipped} row${skipped === 1 ? "" : "s"} with a missing or wrong value.`);
+    showImportStatus(parts.join(" "), false);
+  }
+
+  function downloadTemplate() {
+    const lines = [
+      "name,mehndi,barat,walima",
+      "Bilal Ahmed,YES,YES,YES",
+      "Khan Family,YES,NO,YES",
+      "Zainab Ali,NO,NO,YES",
+      "Usman Malik,YES,YES,NO",
+      "Ayesha Khan,YES,YES,YES"
+    ];
+    const blob = new Blob([`${lines.join("\r\n")}\r\n`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "guest-list-template.csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   }
 
   // Event Listeners
@@ -249,16 +638,32 @@
     refreshOutput();
   });
 
-  guestNameEl.addEventListener("input", () => {
-    state.guest.name = guestNameEl.value;
-    refreshOutput();
+  addGuestBtn.addEventListener("click", addGuest);
+  downloadTemplateBtn.addEventListener("click", downloadTemplate);
+  importBtn.addEventListener("click", () => importFileEl.click());
+  importFileEl.addEventListener("change", () => {
+    const file = importFileEl.files && importFileEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      handleImportText(String(reader.result || ""));
+      importFileEl.value = "";
+    };
+    reader.onerror = () => {
+      showImportStatus("Could not read the file. Try again.", true);
+      importFileEl.value = "";
+    };
+    reader.readAsText(file);
+  });
+  guestNameEl.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addGuest();
+    }
   });
 
   invitedCheckboxes.forEach((cb) => {
     cb.addEventListener("change", () => {
-      state.guest.invitedEvents = window.InviteData.EVENT_ORDER.filter((k) =>
-        invitedCheckboxes.some((box) => box.value === k && box.checked)
-      );
       refreshOutput();
     });
   });
@@ -273,7 +678,6 @@
         w: ["walima"]
       };
       const selected = map[preset] || ["mehndi", "barat", "walima"];
-      state.guest.invitedEvents = selected;
       invitedCheckboxes.forEach((cb) => {
         cb.checked = selected.includes(cb.value);
       });
@@ -300,29 +704,24 @@
     refreshOutput();
   });
 
-  copyLinkBtn.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(generatedUrlEl.value);
-      copyLinkBtn.textContent = "Copied ✓";
-      window.setTimeout(() => {
-        copyLinkBtn.textContent = "Copy Link";
-      }, 1800);
-    } catch {
-      generatedUrlEl.select();
-      document.execCommand("copy");
-    }
-  });
-
   resetBtn.addEventListener("click", () => {
     localStorage.removeItem(STORAGE_KEY);
     state = window.InviteData.cloneDefault();
+    state.guests = [];
     customMonogram = false;
+    hydratedReset();
+  });
+
+  function hydratedReset() {
     hydrateCoupleInputs();
+    invitedCheckboxes.forEach((cb) => {
+      cb.checked = true;
+    });
     renderEventEditor();
     renderContactsEditor();
     updateCheckDates();
     refreshOutput();
-  });
+  }
 
   // Init
   hydrateCoupleInputs();
