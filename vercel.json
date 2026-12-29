@@ -5,6 +5,6 @@
     { "source": "/create.html", "destination": "/", "permanent": false }
   ],
   "rewrites": [
-    { "source": "/i/:code", "destination": "/invite.html" }
+    { "source": "/i/:code", "destination": "/invite" }
   ]
 }
