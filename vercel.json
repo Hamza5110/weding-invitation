@@ -1,0 +1,7 @@
+{
+  "cleanUrls": true,
+  "redirects": [
+    { "source": "/create", "destination": "/", "permanent": false },
+    { "source": "/create.html", "destination": "/", "permanent": false }
+  ]
+}

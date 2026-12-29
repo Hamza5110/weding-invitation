@@ -236,7 +236,10 @@
       events: state.events,
       contacts: state.contacts
     };
-    const base = new URL("./index.html", window.location.href);
+    const isLocal =
+      ["localhost", "127.0.0.1"].includes(window.location.hostname) ||
+      window.location.protocol === "file:";
+    const base = new URL(isLocal ? "./invite.html" : "./invite", window.location.href);
     base.search = "";
     base.hash = `d=${window.InviteData.encodeInvitePayload(payload)}`;
     return base.toString();
