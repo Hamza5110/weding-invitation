@@ -1,1 +1,1 @@
-# weeding-invivation
+# weding-invitation
