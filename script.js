@@ -23,7 +23,7 @@
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let autoStopped = prefersReduced;
 
-  // Background music
+  // Background music (attempts autoplay immediately; unlocks on first gesture if browser blocks it)
   const music = document.getElementById("bg-music");
   const musicToggle = document.getElementById("music-toggle");
   const musicLabel = musicToggle ? musicToggle.querySelector("[data-music-label]") : null;
@@ -31,20 +31,24 @@
   let musicWanted = true;
   let musicFadeTimer = null;
   let musicUnlockHandler = null;
+  const UNLOCK_EVENTS = ["pointerdown", "touchstart", "touchend", "click", "keydown"];
 
-  function setMusicUi(isPlaying) {
+  function setMusicUi(isPlaying, isWaiting) {
     if (!musicToggle) return;
     musicToggle.classList.toggle("is-playing", isPlaying);
+    musicToggle.classList.toggle("is-waiting", Boolean(!isPlaying && isWaiting));
     musicToggle.setAttribute("aria-pressed", String(isPlaying));
-    musicToggle.setAttribute("aria-label", isPlaying ? "Pause background music" : "Play background music");
-    if (musicLabel) musicLabel.textContent = isPlaying ? "Music On" : "Music Off";
+    musicToggle.setAttribute("aria-label", isPlaying ? "Mute background music" : "Play background music");
+    if (musicLabel) {
+      musicLabel.textContent = isPlaying ? "Sound On" : isWaiting ? "Tap Sound" : "Sound Off";
+    }
   }
 
   function fadeMusicTo(target, done) {
     if (!music) return;
     window.clearInterval(musicFadeTimer);
     const start = music.volume;
-    const steps = 24;
+    const steps = 20;
     let i = 0;
     musicFadeTimer = window.setInterval(() => {
       i += 1;
@@ -54,82 +58,111 @@
         window.clearInterval(musicFadeTimer);
         if (done) done();
       }
-    }, 40);
+    }, 35);
   }
 
   function removeMusicUnlock() {
     if (!musicUnlockHandler) return;
-    window.removeEventListener("pointerdown", musicUnlockHandler);
-    window.removeEventListener("keydown", musicUnlockHandler);
-    window.removeEventListener("touchstart", musicUnlockHandler);
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.removeEventListener(evt, musicUnlockHandler, true);
+    });
     musicUnlockHandler = null;
   }
 
   function bindMusicUnlock() {
     if (musicUnlockHandler) return;
-    musicUnlockHandler = () => {
-      removeMusicUnlock();
-      if (musicWanted && music && music.paused) playMusic();
+    musicUnlockHandler = (event) => {
+      // Let the music toggle button handle its own click without double-toggling.
+      if (event.target && event.target.closest && event.target.closest("#music-toggle")) {
+        return;
+      }
+      if (!musicWanted || !music) {
+        removeMusicUnlock();
+        return;
+      }
+      if (music.paused) {
+        playMusic(true);
+      } else {
+        removeMusicUnlock();
+      }
     };
-    window.addEventListener("pointerdown", musicUnlockHandler);
-    window.addEventListener("keydown", musicUnlockHandler);
-    window.addEventListener("touchstart", musicUnlockHandler);
+    UNLOCK_EVENTS.forEach((evt) => {
+      window.addEventListener(evt, musicUnlockHandler, { capture: true, passive: true });
+    });
   }
 
-  function playMusic() {
+  function playMusic(fromGesture) {
     if (!music) return;
-    try { music.volume = 0; } catch (err) { /* ignore */ }
+    music.muted = false;
+    try {
+      if (music.volume <= 0 || music.paused) {
+        music.volume = fromGesture ? 0.08 : 0;
+      }
+    } catch (err) { /* ignore */ }
     const attempt = music.play();
     if (attempt && typeof attempt.then === "function") {
       attempt
         .then(() => {
           removeMusicUnlock();
           fadeMusicTo(MUSIC_VOLUME);
-          setMusicUi(true);
+          setMusicUi(true, false);
         })
         .catch(() => {
-          setMusicUi(false);
-          bindMusicUnlock();
+          setMusicUi(false, musicWanted);
+          if (musicWanted) bindMusicUnlock();
         });
     } else {
-      setMusicUi(true);
+      removeMusicUnlock();
+      try { music.volume = MUSIC_VOLUME; } catch (err) { /* ignore */ }
+      setMusicUi(true, false);
     }
   }
 
   function pauseMusic() {
     if (!music) return;
+    window.clearInterval(musicFadeTimer);
     fadeMusicTo(0, () => {
       music.pause();
     });
-    setMusicUi(false);
+    setMusicUi(false, false);
   }
 
   function startMusic() {
-    if (!music) return;
-    musicWanted = true;
-    playMusic();
+    if (!music || !musicWanted) return;
+    if (!music.paused) {
+      setMusicUi(true, false);
+      return;
+    }
+    playMusic(false);
   }
 
   if (music) {
-    try { music.volume = 0; } catch (err) { /* ignore */ }
-    music.addEventListener("play", () => setMusicUi(true));
+    music.muted = false;
+    try { music.volume = MUSIC_VOLUME; } catch (err) { /* ignore */ }
+    music.addEventListener("play", () => {
+      removeMusicUnlock();
+      setMusicUi(true, false);
+    });
     music.addEventListener("pause", () => {
       window.clearInterval(musicFadeTimer);
-      setMusicUi(false);
+      setMusicUi(false, false);
     });
+    // Try starting audio immediately on load.
+    startMusic();
   }
 
   if (musicToggle) {
     musicToggle.addEventListener("click", (event) => {
       event.stopPropagation();
       if (!music) return;
-      if (musicWanted && !music.paused) {
+      if (musicWanted && !music.paused && !music.muted) {
         musicWanted = false;
         removeMusicUnlock();
         pauseMusic();
       } else {
         musicWanted = true;
-        playMusic();
+        removeMusicUnlock();
+        playMusic(true);
       }
     });
   }
@@ -266,12 +299,31 @@
     const inner = document.createElement("div");
     inner.className = "event-copy-inner";
 
+    const headingRow = document.createElement("div");
+    headingRow.className = "event-heading-row";
+
+    const headingMain = document.createElement("div");
+    headingMain.className = "event-heading-main";
+
     const eyebrow = document.createElement("p");
     eyebrow.className = "event-eyebrow";
     eyebrow.textContent = eventObj.eyebrow || "";
 
     const h2 = document.createElement("h2");
     h2.textContent = eventObj.title;
+
+    headingMain.append(eyebrow, h2);
+
+    const cardDate = document.createElement("div");
+    cardDate.className = "event-card-date";
+    cardDate.setAttribute("aria-hidden", "true");
+    const cardDay = document.createElement("strong");
+    cardDay.textContent = parts.day;
+    const cardMeta = document.createElement("span");
+    cardMeta.textContent = `${parts.monthShort} · ${parts.weekday.slice(0, 3)}`;
+    cardDate.append(cardDay, cardMeta);
+
+    headingRow.append(headingMain, cardDate);
 
     const story = document.createElement("p");
     story.className = "event-story";
@@ -341,7 +393,7 @@
     });
 
     actions.append(mapLink, calBtn);
-    inner.append(eyebrow, h2, story, facts, actions);
+    inner.append(headingRow, story, facts, actions);
     copy.appendChild(inner);
     section.append(media, copy);
 
@@ -426,15 +478,48 @@
     if (contactsListEl) {
       contactsListEl.innerHTML = "";
       contacts.forEach((c) => {
+        const telHref = window.InviteData.formatTelHref(c.phone);
+        const initials = String(c.name || "?")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part.charAt(0).toUpperCase())
+          .join("") || "?";
+
         const li = document.createElement("li");
         li.className = "contact-item";
-        const a = document.createElement("a");
-        a.href = window.InviteData.formatTelHref(c.phone);
+
+        const mainLink = document.createElement("a");
+        mainLink.className = "contact-main";
+        mainLink.href = telHref;
+        mainLink.setAttribute("aria-label", `Call ${c.name} at ${c.phone}`);
+
+        const avatar = document.createElement("span");
+        avatar.className = "contact-avatar";
+        avatar.setAttribute("aria-hidden", "true");
+        avatar.textContent = initials;
+
+        const info = document.createElement("div");
+        info.className = "contact-info";
         const nameSpan = document.createElement("span");
+        nameSpan.className = "contact-name";
         nameSpan.textContent = c.name;
         const phoneStrong = document.createElement("strong");
+        phoneStrong.className = "contact-phone";
         phoneStrong.textContent = c.phone;
-        a.append(nameSpan, phoneStrong);
+        info.append(nameSpan, phoneStrong);
+
+        mainLink.append(avatar, info);
+
+        const actionsWrap = document.createElement("div");
+        actionsWrap.className = "contact-actions";
+
+        const callLink = document.createElement("a");
+        callLink.className = "contact-action contact-action--call";
+        callLink.href = telHref;
+        callLink.setAttribute("aria-label", `Call ${c.name}`);
+        callLink.textContent = "Call";
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
@@ -443,7 +528,8 @@
         copyBtn.setAttribute("aria-label", `Copy phone number for ${c.name}`);
         copyBtn.addEventListener("click", () => copyNumber(c.phone, copyBtn));
 
-        li.append(a, copyBtn);
+        actionsWrap.append(callLink, copyBtn);
+        li.append(mainLink, actionsWrap);
         contactsListEl.appendChild(li);
       });
     }

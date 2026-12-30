@@ -231,6 +231,21 @@
 
   const shortLinkCache = new Map();
   let shortLinkTimer = null;
+  let shortLinkUnavailable = false;
+  const linkModeBadgeEl = document.getElementById("link-mode-badge");
+
+  function setLinkModeBadge(mode) {
+    if (!linkModeBadgeEl) return;
+    if (mode === "short") {
+      linkModeBadgeEl.textContent = "Short Links Active";
+      linkModeBadgeEl.className = "link-mode-badge is-short";
+      linkModeBadgeEl.title = "Guests get clean /i/<code> links stored on the server.";
+    } else if (mode === "local") {
+      linkModeBadgeEl.textContent = "Compact Local Links";
+      linkModeBadgeEl.className = "link-mode-badge is-local";
+      linkModeBadgeEl.title = "Short /i/<code> links need the Vercel API + Redis backend. Using compact hash links locally.";
+    }
+  }
 
   async function buildShareForGuest(guest) {
     const payload = window.InviteData.stripDefaults({
@@ -244,7 +259,7 @@
       window.location.protocol === "file:";
     const base = new URL(isLocal ? "./invite.html" : "./invite", window.location.href);
     base.search = "";
-    base.hash = `d=${await window.InviteData.encodeInvitePayload(payload)}`;
+    base.hash = await window.InviteData.buildInviteHash(payload);
     return {
       longUrl: base.toString(),
       payload,
@@ -258,6 +273,11 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ payload: info.payload })
     });
+    if (res.status === 404 || res.status === 405 || res.status === 503) {
+      shortLinkUnavailable = true;
+      setLinkModeBadge("local");
+      throw new Error(`Short link API unavailable: ${res.status}`);
+    }
     if (!res.ok) {
       throw new Error(`Short link request failed: ${res.status}`);
     }
@@ -265,27 +285,36 @@
     if (!data || !data.id) {
       throw new Error("Short link response is missing an id");
     }
+    setLinkModeBadge("short");
     return `${window.location.origin}/i/${data.id}`;
   }
 
   function scheduleShortLinks(infos, seq) {
     window.clearTimeout(shortLinkTimer);
+    if (shortLinkUnavailable || window.location.protocol === "file:") {
+      setLinkModeBadge("local");
+      return;
+    }
     shortLinkTimer = window.setTimeout(async () => {
       let created = false;
-      await Promise.all(
-        infos.map(async (info) => {
-          if (shortLinkCache.has(info.signature)) return;
-          try {
-            const shortUrl = await requestShortLink(info);
-            shortLinkCache.set(info.signature, shortUrl);
-            created = true;
-          } catch (err) {
-            console.warn("Short link is not available, using the long link:", err);
+      for (const info of infos) {
+        if (shortLinkUnavailable) break;
+        if (shortLinkCache.has(info.signature)) continue;
+        try {
+          const shortUrl = await requestShortLink(info);
+          shortLinkCache.set(info.signature, shortUrl);
+          created = true;
+        } catch (err) {
+          if (shortLinkUnavailable) {
+            break;
           }
-        })
-      );
+          shortLinkUnavailable = true;
+          setLinkModeBadge("local");
+          break;
+        }
+      }
       if (created && seq === guestRenderSeq) renderGuestList();
-    }, 900);
+    }, 600);
   }
 
   function buildWhatsAppText(guest, names, dateRange, url) {
@@ -419,10 +448,10 @@
         eventsWrap.appendChild(label);
       });
 
-      const linkArea = document.createElement("textarea");
+      const linkArea = document.createElement("input");
+      linkArea.type = "text";
       linkArea.className = "guest-link";
       linkArea.readOnly = true;
-      linkArea.rows = 2;
       linkArea.value = url;
       linkArea.setAttribute("aria-label", `Invitation link for ${guest.name}`);
       linkArea.addEventListener("focus", () => linkArea.select());

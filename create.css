@@ -17,8 +17,14 @@
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body {
   min-height: 100vh;
   background:
     radial-gradient(circle at 12% 0%, rgba(215, 166, 79, 0.14), transparent 36%),
@@ -108,11 +114,27 @@ body {
 
 .panel,
 .share-card {
+  position: relative;
+  overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 24px;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2), 0 1px 0 rgba(255, 249, 236, 0.08) inset;
+}
+
+.panel::before,
+.share-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(242, 216, 157, 0.45), transparent);
+  pointer-events: none;
 }
 
 .studio-share-col {
@@ -211,6 +233,7 @@ textarea:focus {
   outline: none;
   border-color: var(--gold-light);
   background: rgba(4, 15, 10, 0.95);
+  box-shadow: 0 0 0 3px rgba(215, 166, 79, 0.16);
 }
 
 textarea {
@@ -606,6 +629,42 @@ textarea {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guest-list-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.link-mode-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  color: var(--gold-light);
+  background: rgba(215, 166, 79, 0.12);
+}
+
+.link-mode-badge.is-short {
+  color: #bfe8cf;
+  border-color: rgba(93, 168, 122, 0.55);
+  background: rgba(31, 138, 76, 0.18);
+}
+
+.link-mode-badge.is-local {
+  color: var(--gold-light);
+  border-color: rgba(242, 216, 157, 0.38);
+  background: rgba(215, 166, 79, 0.12);
+}
+
+.link-mode-badge[hidden] {
+  display: none;
 }
 
 .guest-count {
@@ -684,10 +743,15 @@ textarea {
 .guest-badge--walima { border-color: rgba(93, 168, 122, 0.7); color: #bfe8cf; }
 
 .guest-link {
+  width: 100%;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.7rem;
-  color: rgba(255, 249, 236, 0.84);
-  min-height: 44px;
+  font-size: 0.76rem;
+  color: var(--gold-light);
+  background: rgba(3, 12, 8, 0.78);
+  border: 1px solid rgba(242, 216, 157, 0.2);
+  border-radius: 999px;
+  padding: 9px 14px;
+  text-overflow: ellipsis;
 }
 
 .guest-card-actions {
@@ -710,6 +774,8 @@ textarea {
 @media (max-width: 960px) {
   .studio-layout {
     grid-template-columns: 1fr;
+    padding: 20px 18px 56px;
+    gap: 18px;
   }
 
   .studio-share-col {
@@ -717,15 +783,157 @@ textarea {
   }
 }
 
+@media (max-width: 720px) {
+  .studio-header {
+    position: relative;
+  }
+
+  .studio-header-inner {
+    padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .studio-badge {
+    width: 42px;
+    height: 42px;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+  }
+
+  .studio-brand h1 {
+    font-size: 1.24rem;
+  }
+
+  .studio-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .studio-header-actions .btn {
+    padding: 10px 12px;
+    font-size: 0.66rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 600px) {
+  .studio-layout {
+    padding: 14px 12px calc(44px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  .studio-form-col {
+    gap: 14px;
+  }
+
+  .panel,
+  .share-card {
+    padding: 18px 15px;
+    border-radius: 16px;
+  }
+
+  .panel-head {
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .panel-head h2 {
+    font-size: 1.2rem;
+  }
+
+  .panel-sub {
+    font-size: 0.76rem;
+  }
+
   .field-grid,
-  .event-tabs,
-  .event-checks,
   .share-actions {
     grid-template-columns: 1fr;
   }
 
+  /* Keep 16px inputs on mobile so iOS Safari doesn't auto-zoom on focus */
+  input[type="text"],
+  input[type="url"],
+  input[type="tel"],
+  input[type="datetime-local"],
+  textarea {
+    font-size: 16px;
+    padding: 11px 12px;
+  }
+
+  .event-tabs {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .event-tab {
+    flex-direction: column;
+    gap: 4px;
+    padding: 9px 6px;
+    font-size: 0.68rem;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .event-checks {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .check-box {
+    padding: 10px 4px;
+  }
+
+  .check-box strong {
+    font-size: 0.78rem;
+  }
+
+  .check-box small {
+    font-size: 0.64rem;
+  }
+
+  .preset-pills {
+    gap: 5px;
+  }
+
+  .preset-btn {
+    padding: 5px 9px;
+    font-size: 0.62rem;
+  }
+
   .contact-row {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(4, 15, 10, 0.36);
+    border: 1px solid rgba(242, 216, 157, 0.14);
+  }
+
+  .contact-row input:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .btn-remove {
+    width: 42px;
+    height: 42px;
+  }
+
+  .bulk-actions {
     grid-template-columns: 1fr;
+  }
+
+  .guest-card {
+    padding: 12px;
+  }
+
+  .guest-card-actions .btn {
+    min-height: 40px;
+    font-size: 0.66rem;
+    padding: 9px 10px;
   }
 }

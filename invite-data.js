@@ -62,6 +62,7 @@
   };
 
   const EVENT_ORDER = ["mehndi", "barat", "walima"];
+  const EVENT_BITS = { mehndi: 1, barat: 2, walima: 4 };
   const MONTHS_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   const MONTHS_LONG = [
     "January", "February", "March", "April", "May", "June",
@@ -129,12 +130,14 @@
     if (Object.keys(couple).length) out.couple = couple;
 
     if (data.guest && typeof data.guest === "object") {
-      out.guest = {
-        name: data.guest.name || "",
-        invitedEvents: Array.isArray(data.guest.invitedEvents)
-          ? data.guest.invitedEvents
-          : base.guest.invitedEvents
-      };
+      const invited = Array.isArray(data.guest.invitedEvents)
+        ? EVENT_ORDER.filter((k) => data.guest.invitedEvents.includes(k))
+        : base.guest.invitedEvents;
+      const guestObj = { name: String(data.guest.name || "").trim() };
+      if (JSON.stringify(invited) !== JSON.stringify(base.guest.invitedEvents)) {
+        guestObj.invitedEvents = invited;
+      }
+      out.guest = guestObj;
     }
 
     const events = {};
@@ -161,20 +164,57 @@
     return out;
   }
 
+  function encodeEventsMask(eventsList) {
+    const list = Array.isArray(eventsList) ? eventsList : EVENT_ORDER;
+    let mask = 0;
+    EVENT_ORDER.forEach((key) => {
+      if (list.includes(key)) mask |= EVENT_BITS[key];
+    });
+    return mask || 7;
+  }
+
+  function decodeEventsMask(maskStr) {
+    const mask = Number.parseInt(maskStr, 10);
+    if (!Number.isFinite(mask) || mask <= 0) return EVENT_ORDER.slice();
+    const out = EVENT_ORDER.filter((key) => (mask & EVENT_BITS[key]) !== 0);
+    return out.length ? out : EVENT_ORDER.slice();
+  }
+
   async function encodeInvitePayload(data) {
     const json = JSON.stringify(data);
+    const plain = "j." + toBase64Url(json);
     if (typeof CompressionStream === "function") {
       try {
         const stream = new Blob([json])
           .stream()
           .pipeThrough(new CompressionStream("deflate-raw"));
         const buf = await new Response(stream).arrayBuffer();
-        return "z." + bytesToBase64Url(new Uint8Array(buf));
+        const compressed = "z." + bytesToBase64Url(new Uint8Array(buf));
+        // Always pick whichever format is shorter (deflate adds overhead to small payloads).
+        return compressed.length < plain.length ? compressed : plain;
       } catch (err) {
         // Fall back to plain encoding below.
       }
     }
-    return "j." + toBase64Url(json);
+    return plain;
+  }
+
+  async function buildInviteHash(strippedPayload) {
+    if (
+      strippedPayload &&
+      typeof strippedPayload === "object" &&
+      !strippedPayload.couple &&
+      !strippedPayload.events &&
+      !strippedPayload.contacts &&
+      strippedPayload.guest &&
+      typeof strippedPayload.guest.name === "string" &&
+      strippedPayload.guest.name.trim()
+    ) {
+      const mask = encodeEventsMask(strippedPayload.guest.invitedEvents);
+      const safeName = encodeURIComponent(strippedPayload.guest.name.trim());
+      return `g=${mask}.${safeName}`;
+    }
+    return `d=${await encodeInvitePayload(strippedPayload)}`;
   }
 
   function mergeWithDefaults(parsed) {
@@ -237,7 +277,33 @@
 
       const hash = window.location.hash || "";
       const search = window.location.search || "";
+      let compactGuest = null;
       let encoded = null;
+
+      if (hash.startsWith("#g=")) {
+        compactGuest = hash.slice(3);
+      } else if (hash.includes("g=")) {
+        compactGuest = new URLSearchParams(hash.slice(1)).get("g");
+      } else if (search) {
+        compactGuest = new URLSearchParams(search).get("g");
+      }
+
+      if (compactGuest) {
+        const dotIdx = compactGuest.indexOf(".");
+        if (dotIdx > 0) {
+          const maskStr = compactGuest.slice(0, dotIdx);
+          const rawName = compactGuest.slice(dotIdx + 1);
+          const decodedName = decodeURIComponent(rawName).trim();
+          if (decodedName) {
+            return mergeWithDefaults({
+              guest: {
+                name: decodedName,
+                invitedEvents: decodeEventsMask(maskStr)
+              }
+            });
+          }
+        }
+      }
 
       if (hash.startsWith("#d=")) {
         encoded = hash.slice(3);
@@ -415,6 +481,7 @@
     mergeWithDefaults,
     stripDefaults,
     encodeInvitePayload,
+    buildInviteHash,
     decodeInvitePayload,
     parseLocalDateTime,
     formatEventDateParts,

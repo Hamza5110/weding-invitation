@@ -141,6 +141,11 @@
 
           <div class="finale-grid">
             <div class="finale-copy">
+              <div class="finale-crest" aria-hidden="true">
+                <span class="finale-crest-line"></span>
+                <span class="finale-crest-icon">❦</span>
+                <span class="finale-crest-line"></span>
+              </div>
               <p class="finale-eyebrow">Until we celebrate together</p>
               <h2>
                 The dates mark the moments.
@@ -171,16 +176,26 @@
 
               <p class="finale-past" data-countdown-past hidden>Alhamdulillah, we are married. Thank you for your love and duas.</p>
 
-              <button type="button" class="event-btn event-btn--primary deck-save-all" data-save-all hidden>
-                Save all events to calendar <span aria-hidden="true">＋</span>
-              </button>
-
-              <p class="finale-signoff" data-signoff>With love, Mr. &amp; Mrs. Khan</p>
+              <div class="finale-meta-row">
+                <button type="button" class="event-btn event-btn--primary deck-save-all" data-save-all hidden>
+                  Save all events <span aria-hidden="true">＋</span>
+                </button>
+                <p class="finale-signoff" data-signoff>With love, Mr. &amp; Mrs. Khan</p>
+              </div>
             </div>
 
             <aside class="finale-contacts" aria-label="Contact numbers">
-              <p class="contacts-eyebrow">We are only a call away</p>
-              <h3>Need directions or a little help?</h3>
+              <div class="contacts-head">
+                <span class="contacts-badge" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.77.65 2.6a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.48-1.22a2 2 0 0 1 2.11-.45c.83.31 1.7.53 2.6.65A2 2 0 0 1 22 16.92z"/>
+                  </svg>
+                </span>
+                <div>
+                  <p class="contacts-eyebrow">Hospitality &amp; Directions</p>
+                  <h3>We are only a call away</h3>
+                </div>
+              </div>
 
               <ul class="contacts-list" data-contacts-list></ul>
 
@@ -218,7 +233,7 @@
     <span class="music-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
     <span class="music-label" data-music-label>Music Off</span>
   </button>
-  <audio id="bg-music" src="/assets/bg-music.mp3" loop preload="auto"></audio>
+  <audio id="bg-music" src="/assets/bg-music.mp3" autoplay loop playsinline preload="auto"></audio>
 
   <script src="/invite-data.js"></script>
   <script src="/script.js"></script>
