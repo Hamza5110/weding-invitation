@@ -701,25 +701,30 @@
     if (event.key === "ArrowLeft") goToSlide(currentIndex - 1, true);
   });
 
-  // Touch / Pointer horizontal swipe
+  // Touch / Pointer horizontal swipe (ignore mostly vertical scrolls inside tall cards)
   let startX = null;
+  let startY = null;
   const deck = document.querySelector("[data-deck]");
   if (deck) {
     deck.addEventListener("pointerdown", (e) => {
       if (e.target.closest("button, a")) return;
       startX = e.clientX;
+      startY = e.clientY;
     });
     deck.addEventListener("pointerup", (e) => {
-      if (startX === null) return;
-      const delta = e.clientX - startX;
+      if (startX === null || startY === null) return;
+      const deltaX = e.clientX - startX;
+      const deltaY = e.clientY - startY;
       startX = null;
-      if (Math.abs(delta) >= 48) {
-        if (delta < 0) goToSlide(currentIndex + 1, true);
+      startY = null;
+      if (Math.abs(deltaX) >= 48 && Math.abs(deltaX) > Math.abs(deltaY) * 1.25) {
+        if (deltaX < 0) goToSlide(currentIndex + 1, true);
         else goToSlide(currentIndex - 1, true);
       }
     });
     deck.addEventListener("pointercancel", () => {
       startX = null;
+      startY = null;
     });
   }
 

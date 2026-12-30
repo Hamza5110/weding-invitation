@@ -134,8 +134,8 @@
     const fields = [
       { key: "title", label: "Function Title", type: "text", val: evt.title },
       { key: "urduTitle", label: "Urdu Title", type: "text", val: evt.urduTitle },
-      { key: "dateTime", label: "Date & Time", type: "datetime-local", val: evt.dateTime },
-      { key: "hostedBy", label: "Hosted By", type: "text", val: evt.hostedBy },
+      { key: "dateTime", label: "Date & Time", type: "datetime-local", val: evt.dateTime, full: true },
+      { key: "hostedBy", label: "Hosted By (separate multiple names with commas or new lines)", type: "textarea", val: evt.hostedBy, full: true },
       { key: "venue", label: "Venue Name", type: "text", val: evt.venue, full: true },
       { key: "address", label: "Venue Address", type: "text", val: evt.address, full: true },
       { key: "mapUrl", label: "Google Maps Link", type: "url", val: evt.mapUrl, full: true },
